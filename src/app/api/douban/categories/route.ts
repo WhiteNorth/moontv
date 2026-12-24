@@ -6,21 +6,21 @@ import { DoubanItem, DoubanResult } from '@/lib/types';
 
 interface DoubanCategoryApiResponse {
   total: number;
-  items: Array<{
+  items?: Array<{
     id: string;
     title: string;
-    card_subtitle: string;
-    pic: {
-      large: string;
-      normal: string;
+    card_subtitle?: string;
+    pic?: {
+      large?: string;
+      normal?: string;
     };
-    rating: {
-      value: number;
+    rating?: {
+      value?: number;
     };
   }>;
 }
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -61,18 +61,23 @@ export async function GET(request: Request) {
     );
   }
 
-  const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?start=${pageStart}&limit=${pageLimit}&category=${category}&type=${type}`;
+  const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?start=${pageStart}&limit=${pageLimit}&category=${encodeURIComponent(
+    category
+  )}&type=${encodeURIComponent(type)}`;
 
   try {
     // 调用豆瓣 API
     const doubanData = await fetchDoubanData<DoubanCategoryApiResponse>(target);
 
     // 转换数据格式
-    const list: DoubanItem[] = doubanData.items.map((item) => ({
+    const list: DoubanItem[] = (doubanData.items || []).map((item) => ({
       id: item.id,
       title: item.title,
-      poster: item.pic?.normal || item.pic?.large || '',
-      rate: item.rating?.value ? item.rating.value.toFixed(1) : '',
+      poster: (item.pic?.normal || item.pic?.large || '').replace(
+        /^http:/i,
+        'https:'
+      ),
+      rate: item.rating?.value ? Number(item.rating.value).toFixed(1) : '',
       year: item.card_subtitle?.match(/(\d{4})/)?.[1] || '',
     }));
 
@@ -93,7 +98,12 @@ export async function GET(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: '获取豆瓣数据失败', details: (error as Error).message },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 }

@@ -201,7 +201,7 @@ function DoubanPageClient() {
         data = await getDoubanRecommands({
           kind: type === 'show' ? 'tv' : (type as 'tv' | 'movie'),
           pageLimit: 25,
-          pageStart: currentPage * 25,
+          pageStart: 0,
           category: multiLevelValues.type
             ? (multiLevelValues.type as string)
             : '',
@@ -222,12 +222,14 @@ function DoubanPageClient() {
       if (data.code === 200) {
         setDoubanData(data.list);
         setHasMore(data.list.length !== 0);
-        setLoading(false);
       } else {
         throw new Error(data.message || '获取数据失败');
       }
     } catch (err) {
       console.error(err);
+      setHasMore(false);
+    } finally {
+      setLoading(false);
     }
   }, [
     type,
@@ -579,7 +581,16 @@ function DoubanPageClient() {
 
           {/* 空状态 */}
           {!loading && doubanData.length === 0 && (
-            <div className='text-center text-gray-500 py-8'>暂无相关内容</div>
+            <div className='text-center text-gray-500 py-8'>
+              <p>暂无相关内容</p>
+              <button
+                type='button'
+                onClick={() => loadInitialData()}
+                className='mt-3 px-4 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:border-green-500 hover:text-green-600 dark:hover:text-green-400 transition-colors'
+              >
+                重试加载
+              </button>
+            </div>
           )}
         </div>
       </div>

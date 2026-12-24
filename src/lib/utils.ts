@@ -29,16 +29,58 @@ export function getImageProxyUrl(): string | null {
     : null;
 }
 
+const DOUBAN_IMAGE_PATTERN = /^https?:\/\/[^/]*doubanio\.com\//i;
+
+export function isDoubanImageUrl(url: string): boolean {
+  return DOUBAN_IMAGE_PATTERN.test(url);
+}
+
 /**
- * 处理图片 URL，如果设置了图片代理则使用代理
+ * 生成图片加载候选地址列表，支持失败自动降级
+ */
+export function getImageUrlCandidates(originalUrl: string): string[] {
+  if (!originalUrl) return [];
+
+  const customProxyUrl = getImageProxyUrl();
+  const internalProxyUrl = (url: string) =>
+    `/api/image-proxy?url=${encodeURIComponent(url)}`;
+
+  if (isDoubanImageUrl(originalUrl)) {
+    const normalized = originalUrl.replace(/^http:/i, 'https:');
+    const replaceDoubanHost = (host: string) =>
+      normalized.replace(/^(https:\/\/)[^/]*doubanio\.com(?=\/)/i, `$1${host}`);
+
+    const candidates = [
+      ...(customProxyUrl
+        ? [`${customProxyUrl}${encodeURIComponent(normalized)}`]
+        : []),
+      internalProxyUrl(normalized),
+      replaceDoubanHost('img.doubanio.cmliussss.com'),
+      replaceDoubanHost('img.doubanio.cmliussss.net'),
+      replaceDoubanHost('img1.doubanio.com'),
+    ];
+    return Array.from(new Set(candidates));
+  }
+
+  if (customProxyUrl) {
+    return Array.from(
+      new Set([
+        `${customProxyUrl}${encodeURIComponent(originalUrl)}`,
+        internalProxyUrl(originalUrl),
+        originalUrl,
+      ])
+    );
+  }
+  return Array.from(new Set([originalUrl, internalProxyUrl(originalUrl)]));
+}
+
+/**
+ * 处理图片 URL，豆瓣图片默认走内置代理与镜像回退链路
  */
 export function processImageUrl(originalUrl: string): string {
   if (!originalUrl) return originalUrl;
 
-  const proxyUrl = getImageProxyUrl();
-  if (!proxyUrl) return originalUrl;
-
-  return `${proxyUrl}${encodeURIComponent(originalUrl)}`;
+  return getImageUrlCandidates(originalUrl)[0] || originalUrl;
 }
 
 /**

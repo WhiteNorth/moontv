@@ -14,7 +14,7 @@ import {
   subscribeToDataUpdates,
 } from '@/lib/db.client';
 import { SearchResult } from '@/lib/types';
-import { processImageUrl } from '@/lib/utils';
+import { getImageUrlCandidates } from '@/lib/utils';
 
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
 
@@ -107,6 +107,34 @@ export default function VideoCard({
       ? 'movie'
       : 'tv'
     : type;
+
+  const imageCandidates = useMemo(
+    () => getImageUrlCandidates(actualPoster),
+    [actualPoster]
+  );
+  const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageCandidateIndex(0);
+    setImageFailed(false);
+    setIsLoading(false);
+  }, [actualPoster]);
+
+  const currentImageSrc = imageCandidates[imageCandidateIndex] || '';
+
+  const handleImageError = useCallback(() => {
+    setImageCandidateIndex((prevIndex) => {
+      const nextIndex = prevIndex + 1;
+      if (nextIndex < imageCandidates.length) {
+        setIsLoading(false);
+        return nextIndex;
+      }
+      setImageFailed(true);
+      setIsLoading(true);
+      return prevIndex;
+    });
+  }, [imageCandidates.length]);
 
   // 获取收藏状态
   useEffect(() => {
@@ -271,16 +299,27 @@ export default function VideoCard({
       {/* 海报容器 */}
       <div className='relative aspect-[2/3] overflow-hidden rounded-lg'>
         {/* 骨架屏 */}
-        {!isLoading && <ImagePlaceholder aspectRatio='aspect-[2/3]' />}
+        {!isLoading && !imageFailed && currentImageSrc && (
+          <ImagePlaceholder aspectRatio='aspect-[2/3]' />
+        )}
         {/* 图片 */}
-        <Image
-          src={processImageUrl(actualPoster)}
-          alt={actualTitle}
-          fill
-          className='object-cover'
-          referrerPolicy='no-referrer'
-          onLoadingComplete={() => setIsLoading(true)}
-        />
+        {currentImageSrc && !imageFailed ? (
+          <Image
+            src={currentImageSrc}
+            alt={actualTitle}
+            fill
+            className='object-cover'
+            referrerPolicy='no-referrer'
+            onLoad={() => setIsLoading(true)}
+            onError={handleImageError}
+          />
+        ) : (
+          <div className='absolute inset-0 flex items-center justify-center bg-gray-200 dark:bg-gray-800 p-3 text-center'>
+            <span className='text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300 line-clamp-3'>
+              {actualTitle || '暂无封面'}
+            </span>
+          </div>
+        )}
 
         {/* 悬浮遮罩 */}
         <div className='absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 transition-opacity duration-300 ease-in-out group-hover:opacity-100' />

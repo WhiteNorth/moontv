@@ -6,7 +6,7 @@ import Artplayer from 'artplayer';
 import Hls from 'hls.js';
 import { Heart } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   deleteFavorite,
@@ -22,7 +22,11 @@ import {
   subscribeToDataUpdates,
 } from '@/lib/db.client';
 import { SearchResult } from '@/lib/types';
-import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
+import {
+  getImageUrlCandidates,
+  getVideoResolutionFromM3u8,
+  processImageUrl,
+} from '@/lib/utils';
 
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
@@ -100,6 +104,17 @@ function PlayPageClient() {
   const [videoTitle, setVideoTitle] = useState(searchParams.get('title') || '');
   const [videoYear, setVideoYear] = useState(searchParams.get('year') || '');
   const [videoCover, setVideoCover] = useState('');
+  const [coverCandidateIndex, setCoverCandidateIndex] = useState(0);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const coverCandidates = useMemo(
+    () => getImageUrlCandidates(videoCover),
+    [videoCover]
+  );
+  useEffect(() => {
+    setCoverCandidateIndex(0);
+    setCoverFailed(false);
+  }, [videoCover]);
+  const currentCoverSrc = coverCandidates[coverCandidateIndex] || '';
   const [videoDoubanId, setVideoDoubanId] = useState(0);
   // 当前源和ID
   const [currentSource, setCurrentSource] = useState(
@@ -1269,7 +1284,7 @@ function PlayPageClient() {
       artPlayerRef.current.title = `${videoTitle} - 第${
         currentEpisodeIndex + 1
       }集`;
-      artPlayerRef.current.poster = videoCover;
+      artPlayerRef.current.poster = processImageUrl(videoCover);
       if (artPlayerRef.current?.video) {
         ensureVideoSource(
           artPlayerRef.current.video as HTMLVideoElement,
@@ -1292,7 +1307,7 @@ function PlayPageClient() {
       artPlayerRef.current = new Artplayer({
         container: artRef.current,
         url: videoUrl,
-        poster: videoCover,
+        poster: processImageUrl(videoCover),
         volume: 0.7,
         isLive: false,
         muted: false,
@@ -2028,12 +2043,23 @@ function PlayPageClient() {
           <div className='hidden md:block md:col-span-1 md:order-first'>
             <div className='pl-0 py-4 pr-6'>
               <div className='relative bg-gray-300 dark:bg-gray-700 aspect-[2/3] flex items-center justify-center rounded-xl overflow-hidden'>
-                {videoCover ? (
+                {currentCoverSrc && !coverFailed ? (
                   <>
                     <img
-                      src={processImageUrl(videoCover)}
+                      src={currentCoverSrc}
                       alt={videoTitle}
+                      referrerPolicy='no-referrer'
                       className='w-full h-full object-cover'
+                      onError={() => {
+                        setCoverCandidateIndex((prevIndex) => {
+                          const nextIndex = prevIndex + 1;
+                          if (nextIndex < coverCandidates.length) {
+                            return nextIndex;
+                          }
+                          setCoverFailed(true);
+                          return prevIndex;
+                        });
+                      }}
                     />
 
                     {/* 豆瓣链接按钮 */}

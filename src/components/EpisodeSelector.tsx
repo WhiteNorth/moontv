@@ -494,9 +494,24 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
                             <img
                               src={processImageUrl(source.poster)}
                               alt={source.title}
+                              referrerPolicy='no-referrer'
                               className='w-full h-full object-cover'
                               onError={(e) => {
                                 const target = e.target as HTMLImageElement;
+                                const fallbackUrl = source.poster
+                                  ? `/api/image-proxy?url=${encodeURIComponent(
+                                      source.poster
+                                    )}`
+                                  : '';
+                                if (
+                                  fallbackUrl &&
+                                  !target.dataset.fallbackTried &&
+                                  target.getAttribute('src') !== fallbackUrl
+                                ) {
+                                  target.dataset.fallbackTried = '1';
+                                  target.src = fallbackUrl;
+                                  return;
+                                }
                                 target.style.display = 'none';
                               }}
                             />

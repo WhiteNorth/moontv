@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any,no-console */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -8,22 +8,29 @@ import { DoubanResult } from '@/lib/types';
 
 interface DoubanRecommandApiResponse {
   total: number;
-  items: Array<{
+  items?: Array<{
     id: string;
     title: string;
     year: string;
     type: string;
-    pic: {
-      large: string;
-      normal: string;
+    pic?: {
+      large?: string;
+      normal?: string;
     };
-    rating: {
-      value: number;
+    rating?: {
+      value?: number;
     };
   }>;
 }
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
+
+function normalizeParam(value: string | null): string {
+  if (!value || value === 'all' || value === 'undefined' || value === 'null') {
+    return '';
+  }
+  return value;
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -32,17 +39,13 @@ export async function GET(request: NextRequest) {
   const kind = searchParams.get('kind');
   const pageLimit = parseInt(searchParams.get('limit') || '20');
   const pageStart = parseInt(searchParams.get('start') || '0');
-  const category =
-    searchParams.get('category') === 'all' ? '' : searchParams.get('category');
-  const format =
-    searchParams.get('format') === 'all' ? '' : searchParams.get('format');
-  const region =
-    searchParams.get('region') === 'all' ? '' : searchParams.get('region');
-  const year =
-    searchParams.get('year') === 'all' ? '' : searchParams.get('year');
-  const platform =
-    searchParams.get('platform') === 'all' ? '' : searchParams.get('platform');
-  const sort = searchParams.get('sort') === 'T' ? '' : searchParams.get('sort');
+  const category = normalizeParam(searchParams.get('category'));
+  const format = normalizeParam(searchParams.get('format'));
+  const region = normalizeParam(searchParams.get('region'));
+  const year = normalizeParam(searchParams.get('year'));
+  const platform = normalizeParam(searchParams.get('platform'));
+  const rawSort = normalizeParam(searchParams.get('sort'));
+  const sort = rawSort === 'T' ? '' : rawSort;
 
   if (!kind) {
     return NextResponse.json({ error: '缺少必要参数: kind' }, { status: 400 });
@@ -87,18 +90,20 @@ export async function GET(request: NextRequest) {
   }
 
   const target = `${baseUrl}?${params.toString()}`;
-  console.log(target);
   try {
     const doubanData = await fetchDoubanData<DoubanRecommandApiResponse>(
       target
     );
-    const list = doubanData.items
+    const list = (doubanData.items || [])
       .filter((item) => item.type == 'movie' || item.type == 'tv')
       .map((item) => ({
         id: item.id,
         title: item.title,
-        poster: item.pic?.normal || item.pic?.large || '',
-        rate: item.rating?.value ? item.rating.value.toFixed(1) : '',
+        poster: (item.pic?.normal || item.pic?.large || '').replace(
+          /^http:/i,
+          'https:'
+        ),
+        rate: item.rating?.value ? Number(item.rating.value).toFixed(1) : '',
         year: item.year,
       }));
     const response: DoubanResult = {
@@ -118,7 +123,12 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return NextResponse.json(
       { error: '获取豆瓣数据失败', details: (error as Error).message },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      }
     );
   }
 }

@@ -598,7 +598,7 @@ export const UserMenu: React.FC = () => {
                 图片代理地址
               </h4>
               <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
-                仅在启用图片代理时生效
+                仅在启用图片代理时生效；豆瓣封面默认自动通过内置代理和镜像加载
               </p>
             </div>
             <input
