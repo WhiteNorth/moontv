@@ -1,6 +1,7 @@
-/* eslint-disable no-console,@typescript-eslint/no-explicit-any */
+/* eslint-disable no-console */
 import { NextRequest, NextResponse } from 'next/server';
 
+import { generateAuthSignature, isSecureRequest } from '@/lib/auth';
 import { getConfig } from '@/lib/config';
 import { db } from '@/lib/db';
 
@@ -15,50 +16,9 @@ const STORAGE_TYPE =
     | 'upstash'
     | undefined) || 'localstorage';
 
-// 生成签名
-async function generateSignature(
-  data: string,
-  secret: string
-): Promise<string> {
-  const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const messageData = encoder.encode(data);
-
-  // 导入密钥
-  const key = await crypto.subtle.importKey(
-    'raw',
-    keyData,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-
-  // 生成签名
-  const signature = await crypto.subtle.sign('HMAC', key, messageData);
-
-  // 转换为十六进制字符串
-  return Array.from(new Uint8Array(signature))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-// 生成认证Cookie（带签名）
-async function generateAuthCookie(username: string): Promise<string> {
-  const authData: any = {
-    role: 'user',
-    username,
-    timestamp: Date.now(),
-  };
-
-  // 使用process.env.PASSWORD作为签名密钥，而不是用户密码
-  const signingKey = process.env.PASSWORD || '';
-  const signature = await generateSignature(username, signingKey);
-  authData.signature = signature;
-
-  return encodeURIComponent(JSON.stringify(authData));
-}
-
 export async function POST(req: NextRequest) {
+  const secure = isSecureRequest(req);
+
   try {
     // localstorage 模式下不支持注册
     if (STORAGE_TYPE === 'localstorage') {
@@ -106,17 +66,45 @@ export async function POST(req: NextRequest) {
 
       // 注册成功，设置认证cookie
       const response = NextResponse.json({ ok: true });
-      const cookieValue = await generateAuthCookie(username);
+      const signingKey = process.env.PASSWORD || '';
+      const signature = await generateAuthSignature(username, signingKey);
       const expires = new Date();
       expires.setDate(expires.getDate() + 7); // 7天过期
 
-      response.cookies.set('auth', cookieValue, {
-        path: '/',
-        expires,
-        sameSite: 'lax', // 改为 lax 以支持 PWA
-        httpOnly: false, // PWA 需要客户端可访问
-        secure: false, // 根据协议自动设置
-      });
+      const authPayload = {
+        role: 'user',
+        username,
+        timestamp: Date.now(),
+        signature,
+      };
+      const userInfoPayload = {
+        username,
+        role: 'user',
+      };
+
+      response.cookies.set(
+        'auth',
+        encodeURIComponent(JSON.stringify(authPayload)),
+        {
+          path: '/',
+          expires,
+          sameSite: 'lax',
+          httpOnly: true,
+          secure,
+        }
+      );
+
+      response.cookies.set(
+        'user_info',
+        encodeURIComponent(JSON.stringify(userInfoPayload)),
+        {
+          path: '/',
+          expires,
+          sameSite: 'lax',
+          httpOnly: false,
+          secure,
+        }
+      );
 
       return response;
     } catch (err) {

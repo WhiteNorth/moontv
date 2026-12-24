@@ -88,6 +88,15 @@ export default async function RootLayout({
     CUSTOM_CATEGORIES: customCategories,
   };
 
+  // 转义可闭合脚本标签或破坏 JS 字符串字面量的字符
+  const serializeForInlineScript = (value: unknown): string =>
+    JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+
   return (
     <html lang='zh-CN' suppressHydrationWarning>
       <head>
@@ -100,7 +109,9 @@ export default async function RootLayout({
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.RUNTIME_CONFIG = ${JSON.stringify(runtimeConfig)};`,
+            __html: `window.RUNTIME_CONFIG = ${serializeForInlineScript(
+              runtimeConfig
+            )};`,
           }}
         />
       </head>

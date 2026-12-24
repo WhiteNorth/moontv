@@ -34,7 +34,11 @@ function VersionDisplay() {
   return (
     <button
       onClick={() =>
-        window.open('https://github.com/LunaTechLab/MoonTV', '_blank')
+        window.open(
+          'https://github.com/LunaTechLab/MoonTV',
+          '_blank',
+          'noopener,noreferrer'
+        )
       }
       className='absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 transition-colors cursor-pointer'
     >
@@ -65,6 +69,30 @@ function VersionDisplay() {
       )}
     </button>
   );
+}
+
+function getSafeRedirectPath(rawRedirect: string | null): string {
+  if (!rawRedirect || !rawRedirect.startsWith('/')) {
+    return '/';
+  }
+  if (rawRedirect.startsWith('//') || rawRedirect.startsWith('/\\')) {
+    return '/';
+  }
+  for (let i = 0; i < rawRedirect.length; i++) {
+    const code = rawRedirect.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return '/';
+    }
+  }
+  try {
+    const parsed = new URL(rawRedirect, 'https://placeholder.local');
+    if (parsed.origin !== 'https://placeholder.local') {
+      return '/';
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 function LoginPageClient() {
@@ -107,7 +135,7 @@ function LoginPageClient() {
       });
 
       if (res.ok) {
-        const redirect = searchParams.get('redirect') || '/';
+        const redirect = getSafeRedirectPath(searchParams.get('redirect'));
         router.replace(redirect);
       } else if (res.status === 401) {
         setError('密码错误');
@@ -136,7 +164,7 @@ function LoginPageClient() {
       });
 
       if (res.ok) {
-        const redirect = searchParams.get('redirect') || '/';
+        const redirect = getSafeRedirectPath(searchParams.get('redirect'));
         router.replace(redirect);
       } else {
         const data = await res.json().catch(() => ({}));

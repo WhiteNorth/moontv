@@ -1,18 +1,31 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+
+import { isSecureRequest } from '@/lib/auth';
 
 export const runtime = 'edge';
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const secure = isSecureRequest(req);
   const response = NextResponse.json({ ok: true });
 
-  // 清除认证cookie
+  // 清除认证 cookie 与客户端用户信息 cookie（保留 localStorage 中的本地记录和偏好）
   response.cookies.set('auth', '', {
     path: '/',
     expires: new Date(0),
-    sameSite: 'lax', // 改为 lax 以支持 PWA
-    httpOnly: false, // PWA 需要客户端可访问
-    secure: false, // 根据协议自动设置
+    sameSite: 'lax',
+    httpOnly: true,
+    secure,
   });
+
+  response.cookies.set('user_info', '', {
+    path: '/',
+    expires: new Date(0),
+    sameSite: 'lax',
+    httpOnly: false,
+    secure,
+  });
+
+  response.headers.set('Clear-Site-Data', '"cookies", "cache"');
 
   return response;
 }
