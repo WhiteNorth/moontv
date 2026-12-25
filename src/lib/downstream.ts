@@ -11,8 +11,21 @@ interface ApiSearchItem {
   vod_class?: string;
   vod_year?: string;
   vod_content?: string;
-  vod_douban_id?: number;
+  vod_douban_id?: number | string | null;
   type_name?: string;
+}
+
+export function normalizeDoubanId(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 0 ? value : undefined;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d+$/.test(trimmed)) {
+      return Number.parseInt(trimmed, 10);
+    }
+  }
+  return undefined;
 }
 
 export async function searchFromApi(
@@ -86,7 +99,7 @@ export async function searchFromApi(
           : 'unknown',
         desc: cleanHtmlTags(item.vod_content || ''),
         type_name: item.type_name,
-        douban_id: item.vod_douban_id,
+        douban_id: normalizeDoubanId(item.vod_douban_id),
       };
     });
 
@@ -159,7 +172,7 @@ export async function searchFromApi(
                   : 'unknown',
                 desc: cleanHtmlTags(item.vod_content || ''),
                 type_name: item.type_name,
-                douban_id: item.vod_douban_id,
+                douban_id: normalizeDoubanId(item.vod_douban_id),
               };
             });
           } catch (error) {
@@ -265,7 +278,7 @@ export async function getDetailFromApi(
       : 'unknown',
     desc: cleanHtmlTags(videoDetail.vod_content),
     type_name: videoDetail.type_name,
-    douban_id: videoDetail.vod_douban_id,
+    douban_id: normalizeDoubanId(videoDetail.vod_douban_id),
   };
 }
 
